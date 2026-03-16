@@ -1,102 +1,100 @@
-# llm-as-ontology-server
+# LLM as Ontology Server: SNOMED CT Auditing Pipeline
 
-## Pipeline Overview
+This repository provides a comprehensive three-step pipeline for evaluating Large Language Models (LLMs) on their ability to act as ontology servers, specifically using the **SNOMED CT** terminology.
 
-This repository contains a three-step pipeline for evaluating LLM performance on SNOMED CT ontology tasks:
+The pipeline extracts ground truth from the BioPortal API, queries various LLMs with comparative prompt sets, and performs detailed accuracy auditing with term-level diagnostics.
 
-1. **Step 1 — Ground Truth** (run once, shared): Validate concepts against BioPortal SNOMED CT API, replace NOT FOUND concepts, extract ground truth
-2. **Step 2 — LLM Queries** (per LLM): Query the LLM with Set 1 (A1–A7) and Set 2 (B1–B7) prompts
-3. **Step 3 — Accuracy** (per LLM): Compare LLM predictions against ground truth
+---
 
-## Folder layout
+## 🚀 Pipeline Overview
 
-```
+### 1. **Step 1: Ground Truth Extraction**
+**Location:** `ground_truth/step1_ground_truth.ipynb`  
+Validates a list of medical concepts against the BioPortal SNOMED CT API. It ensures every concept exists in the standard, extracts their official hierarchy (parents, grandparents, children, siblings), and saves a shared ground-truth dataset.
+
+### 2. **Step 2: LLM Knowledge Probing**
+**Location:** `testing_[model]/step2_llm_queries.ipynb`  
+Queries the targeted LLM using two distinct prompt styles:
+- **Set 1 (Ontology-style):** Technical prompts using terms like "FSN", "Semantic Tag", and "Definition Status".
+- **Set 2 (Natural Language):** Human-like prompts using terms like "Official Name", "Broader categories", and "Peer terms".
+
+### 3. **Step 3: Accuracy Auditing & Analytics**
+**Location:** `scripts/step3_accuracy_with_maintained_added_removed.py`  
+Executes a deep diagnostic comparison between LLM predictions and BioPortal ground truth. Beyond simple accuracy scores, it breaks down every prediction into:
+- **Maintained**: Correct terms identified by the LLM.
+- **Added**: Hallucinations or extra terms not in the gold standard.
+- **Removed**: Valid SNOMED CT terms that the LLM missed.
+
+---
+
+## 📁 Project Structure
+
+```text
 repo/
-├── ground_truth/                    # Shared ground truth (run once)
-│   └── step1_ground_truth.ipynb
-├── testing_gpt/                     # GPT-specific notebooks
-│   ├── step2_llm_queries.ipynb
-│   ├── step3_accuracy.ipynb
-│   └── concept_list_helper.ipynb
-├── testing_claude/                  # Claude-specific notebooks
-├── testing_gemini/                  # Gemini-specific notebooks
-├── testing_deepseek/                # DeepSeek-specific notebooks
-├── output/                          # All outputs (git-ignored)
-│   ├── ground_truth/                # Shared GT (from step 1)
-│   │   ├── ground_truth.csv
-│   │   └── validated_concepts.csv
-│   ├── gpt/run_001/                 # Per-LLM runs
-│   │   ├── step2_llm_set1/
-│   │   ├── step2_llm_set2/
-│   │   └── step3_accuracy/
-│   ├── claude/run_001/
-│   ├── gemini/run_001/
-│   └── deepseek/run_001/
-└── scripts/                         # Build scripts for notebooks
+├── ground_truth/            # Ground Truth harvesting (Step 1)
+├── testing_gemini/          # Gemini-specific probes (Step 2)
+├── testing_gpt/             # GPT-specific probes
+├── testing_claude/          # Claude-specific probes
+├── testing_deepseek/        # DeepSeek-specific probes
+├── output/                  # Generated Data (Git Ignored)
+│   ├── ground_truth/        # BioPortal gold standard CSVs
+│   └── [model]/[run]/       # Per-run LLM outputs and analytics
+├── scripts/                 # Core automation and auditing logic
+│   ├── build_*.py           # Generation scripts for notebooks
+│   └── step3_accuracy_...   # Enhanced analytical comparison script
+└── README.md                # This file
 ```
 
-**API usage by folder:**
+---
 
-| Folder            | API / client              | Env var              | Pip package        |
-|-------------------|---------------------------|----------------------|--------------------|
-| `ground_truth/`   | BioPortal API             | `BIOPORTAL_API_KEY`  | `requests`         |
-| `testing_gpt/`    | OpenAI (GPT)              | `OPENAI_API_KEY`     | `openai`           |
-| `testing_claude/` | Anthropic (Claude)        | `ANTHROPIC_API_KEY`  | `anthropic`        |
-| `testing_gemini/` | Google Gemini             | `GOOGLE_API_KEY`     | `google-generativeai` |
-| `testing_deepseek/` | DeepSeek (OpenAI-compatible) | `DEEPSEEK_API_KEY` | `openai`           |
+## 📊 Analytical Columns (Step 3)
 
-## Usage
+The enhanced auditing process adds **24 analytical columns** to the comparison CSV for each relationship type (parents, grandparents, children, siblings) and both prompt sets:
 
-### 1. Extract Ground Truth (run once)
+| Column Suffix | Description | Use Case |
+| :--- | :--- | :--- |
+| `_maintained` | Intersection of GT and LLM | Measures **correct knowledge retention**. |
+| `_added` | LLM terms NOT in GT | Measures **hallucination** or extra context. |
+| `_removed` | GT terms NOT in LLM | Measures **knowledge omission**. |
+| `_exact` | % of GT terms found | Standard **Recall** metric. |
+| `_jaccard` | Intersection over Union | Measures **Similarity** (penalizes hallucinations). |
 
-Open `ground_truth/step1_ground_truth.ipynb` and run all cells:
-- Validates each concept against the BioPortal SNOMED CT API
-- Replaces NOT FOUND concepts with backup SNOMED concepts
-- Extracts ground truth (parents, grandparents, children, siblings)
-- Saves to `output/ground_truth/`
+---
 
-### 2. Query LLMs (per testing folder)
+## 🛠 Setup & Configuration
 
-From each testing folder (e.g. `testing_gpt/`), open `step2_llm_queries.ipynb`:
-- Reads validated concepts from shared ground truth
-- Queries the LLM with Set 1 (A1–A7) and Set 2 (B1–B7) prompts
-- Writes `set1_llm_output.csv` and `set2_llm_output.csv`
-
-### 3. Calculate Accuracy (per testing folder)
-
-From the same folder, open `step3_accuracy.ipynb`:
-- Reads shared ground truth + LLM predictions
-- Calculates exact-match recall and Jaccard metrics
-- Generates summary tables
-
-## Prompt Sets
-
-**Set 1 (A1–A7)** — Ontology-style prompts:
-- A1: FSN, A2: Semantic tag, A3: Definition status
-- A4: Parents, A5: Grandparents, A6: Children, A7: Siblings
-
-**Set 2 (B1–B7)** — Natural language prompts:
-- B1: Official name, B2: Kind, B3: Category type
-- B4: Broader terms, B5: Grandparents, B6: Narrower terms, B7: Peers
-
-## Configuration
-
-Before running, set your API keys:
+### 1. Environment Variables
+You must set the following keys in your environment (or `.env` file):
 
 ```bash
-export BIOPORTAL_API_KEY="..."     # Required for Step 1
-export OPENAI_API_KEY="..."        # testing_gpt
-export ANTHROPIC_API_KEY="..."     # testing_claude
-export GOOGLE_API_KEY="..."        # testing_gemini
-export DEEPSEEK_API_KEY="..."      # testing_deepseek
+# Required for Ground Truth extraction
+export BIOPORTAL_API_KEY="your_api_key"
+
+# Required for LLM testing
+export GOOGLE_API_KEY="AIzaSy..."   # For Gemini
+export OPENAI_API_KEY="sk-..."       # For GPT
+export ANTHROPIC_API_KEY="sk-ant-..." # For Claude
 ```
 
-Install the matching pip packages: `requests`, `openai`, `anthropic`, or `google-generativeai` as needed.
+### 2. Dependencies
+Install the required Python packages:
+```bash
+pip install pandas requests google-generativeai openai anthropic
+```
 
-## Notes
+---
 
-- Ground truth is extracted **once** and shared by all LLMs — no redundant API calls
-- Each notebook supports resuming: re-running skips already processed concepts
-- Step 2 creates run directories; Step 3 automatically finds the latest run
-- Ground truth stores **all** relationships (no truncation) for accurate evaluation
-- **TEST_MODE**: Set `TEST_MODE = True` in Step 1 to use 5 random concepts (saves API cost)
+## 📈 Analyzing Results in Google Sheets
+
+To perform deep analysis of the results:
+1. Locate the enhanced output: `output/gemini/run_002/step3_accuracy/comparison_set1_set2_vs_ground_truth.csv`.
+2. Open [Google Sheets](https://sheets.new).
+3. Go to **File > Import > Upload** and upload the CSV.
+4. **Tip:** Use conditional formatting on the `_maintained`, `_added`, and `_removed` columns to quickly visualize where the LLM is succeeding or failing.
+
+---
+
+## ⚙️ Building / Modifying Notebooks
+If you need to change the logic across all testing folders, modify the Python templates in `scripts/` and run the build scripts:
+- `python scripts/build_step2_llm_queries.py`
+- `python scripts/build_step3_accuracy.py`
